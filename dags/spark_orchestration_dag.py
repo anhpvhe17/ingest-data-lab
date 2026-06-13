@@ -48,8 +48,18 @@ with DAG(
 ) as dag:
 
     run_silver = PythonOperator(
+        task_id='run_silver_transformation',
+        python_callable=run_spark_job,
+        op_kwargs={
+            'script_name': 'transform_silver.py',
+            'execution_date': '{{ ds }}'
+        },
+    )
+
     run_gold = PythonOperator(
         task_id='run_gold_transformation',
         python_callable=run_spark_job,
         op_kwargs={'script_name': 'transform_gold.py'},
     )
+
+    run_silver >> run_gold
