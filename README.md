@@ -117,3 +117,27 @@ Hệ thống chạy trên Docker với 11 dịch vụ liên kết chặt chẽ:
 
 ---
 
+## ⚡ Thiết kế Bảng ClickHouse (DeltaLake Engine & MergeTree)
+
+*   **Tầng Silver (External Delta Tables):** Được cấu hình trỏ trực tiếp đến đường dẫn Delta Table trên MinIO bằng động cơ **`DeltaLake` Engine**, ClickHouse đóng vai trò là View Engine phục vụ truy vấn trực tiếp không cần lưu dữ liệu vật lý trùng lặp và loại bỏ hoàn toàn bottleneck ghi JDBC của Spark:
+    *   `silver_postgres_customers`
+    *   `silver_postgres_cards`
+    *   `silver_postgres_transactions`
+    *   `silver_mongo_login_events` / `silver_mongo_device_events`
+    *   `silver_mongo_fraud_events`
+    *   `silver_mongo_notification_logs`
+*   **Tầng Gold (Serving Layer):** Cấu hình vật lý tối ưu bằng **`MergeTree` Engine** kèm theo các khóa chỉ mục sắp xếp (`ORDER BY`) và tính năng nullable key để đạt tốc độ truy vấn phân tích tối đa:
+    *   `gold_fraud_analysis`: `ORDER BY (customer_id, transaction_date)`
+    *   `gold_user_behavior_summary`: `ORDER BY customer_id`
+
+---
+
+## ⚡ Giải pháp Tối ưu hóa Delta Lake (Small Files Mitigation)
+
+Để khắc phục hiện tượng **"Small Files Problem"** (phát sinh từ cơ chế micro-batch của Spark Streaming ghi file parquet nhỏ liên tục gây quá tải Metadata log và nghẽn I/O khi đọc), hệ thống áp dụng:
+1. **Trigger Time (5 phút):** Cấu hình `processingTime='5 minutes'` trong `stream_transform_silver.py` để tích lũy dữ liệu trên RAM trước khi ghi xuống Delta.
+2. **Auto-Compaction & Optimize Write:** Bật các cấu hình tự động tối ưu hóa trong Spark Session của luồng Streaming.
+3. **Bảo trì Định kỳ (Daily Optimize & Vacuum):** Lập lịch qua Airflow DAG `delta_lake_maintenance` gọi Spark Job chạy `OPTIMIZE` (gộp file thành 1GB) và `VACUUM RETAIN 168 HOURS` (xóa file rác cũ quá 7 ngày).
+
+---
+

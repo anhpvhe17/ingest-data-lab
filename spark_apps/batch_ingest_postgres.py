@@ -46,8 +46,13 @@ def ingest_table(spark, table_name):
     print(f"Successfully ingested {df.count()} rows from {table_name} to {output_path}")
 
 def main():
+    spark = create_spark_session()
+    try:
+        tables = ["customers", "cards", "transactions"]
+        for table in tables:
+            ingest_table(spark, table)
+    finally:
+        spark.stop()
 
 if __name__ == "__main__":
-    spark = create_spark_session()
-    ingest_table(spark, "customers")
-    spark.stop()
+    main()
