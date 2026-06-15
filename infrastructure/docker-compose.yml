@@ -177,6 +177,27 @@ services:
       - clickhouse
     command: tail -f /dev/null
 
+  spark-streaming:
+    image: apache/spark:3.5.1
+    container_name: banking-spark-streaming
+    user: root
+    environment:
+      - SPARK_MODE=local
+      - SPARK_DRIVER_MEMORY=512m
+      - SPARK_EXECUTOR_MEMORY=512m
+    volumes:
+      - ../spark_apps:/opt/spark/spark_apps
+    depends_on:
+      - minio
+      - clickhouse
+    command: >
+      bash -c "
+      pip3 install --no-deps delta-spark==3.1.0 &&
+      /opt/spark/bin/spark-submit --packages org.apache.hadoop:hadoop-aws:3.3.4,com.clickhouse:clickhouse-jdbc:0.6.0,com.amazonaws:aws-java-sdk-bundle:1.12.262,io.delta:delta-spark_2.12:3.1.0,org.apache.spark:spark-sql-kafka-0-10_2.12:3.5.1,org.apache.spark:spark-avro_2.12:3.5.1 /opt/spark/spark_apps/stream_transform_silver.py
+      "
+
+
+
 
   airflow-init:
     image: apache/airflow:2.9.2

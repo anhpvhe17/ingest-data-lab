@@ -111,6 +111,72 @@ SCHEMAS = {
         StructField("card_id", IntegerType(), True),
         StructField("amount", DoubleType(), True),
         StructField("use_chip", StringType(), True),
+        StructField("merchant_name", StringType(), True),
+        StructField("merchant_city", StringType(), True),
+        StructField("merchant_state", StringType(), True),
+        StructField("zip", StringType(), True),
+        StructField("mcc", IntegerType(), True),
+        StructField("errors", StringType(), True),
+        StructField("is_fraud", StringType(), True),
+        StructField("transaction_date", DoubleType(), True),
+        StructField("year", IntegerType(), True),
+        StructField("month", IntegerType(), True),
+        StructField("day", IntegerType(), True),
+        StructField("time", StringType(), True),
+        StructField("description", StringType(), True)
+    ]),
+    "login_events": StructType([
+        StructField("_id", StringType(), True),
+        StructField("user_id", LongType(), True),
+        StructField("timestamp", TimestampType(), True),
+        StructField("ip_address", StringType(), True),
+        StructField("device_type", StringType(), True),
+        StructField("status", StringType(), True),
+        StructField("event_source", StringType(), True),
+        StructField("location", StringType(), True)
+    ]),
+    "device_events": StructType([
+        StructField("_id", StringType(), True),
+        StructField("user_id", LongType(), True),
+        StructField("device_id", StringType(), True),
+        StructField("os", StringType(), True),
+        StructField("app_version", StringType(), True),
+        StructField("event_type", StringType(), True),
+        StructField("event_source", StringType(), True),
+        StructField("location", StringType(), True),
+        StructField("timestamp", TimestampType(), True)
+    ]),
+    "fraud_events": StructType([
+        StructField("_id", StringType(), True),
+        StructField("transaction_id", LongType(), True),
+        StructField("customer_id", LongType(), True),
+        StructField("card_id", LongType(), True),
+        StructField("amount", DoubleType(), True),
+        StructField("merchant", StringType(), True),
+        StructField("transaction_date", StringType(), True),
+        StructField("risk_score", IntegerType(), True),
+        StructField("fraud_reason", StringType(), True),
+        StructField("status", StringType(), True),
+        StructField("reported_at", StringType(), True)
+    ]),
+    "notification_logs": StructType([
+        StructField("_id", StringType(), True),
+        StructField("customer_id", LongType(), True),
+        StructField("type", StringType(), True),
+        StructField("channel", StringType(), True),
+        StructField("message_body", StringType(), True),
+        StructField("timestamp", StringType(), True),
+        StructField("status", StringType(), True)
+    ]),
+    "audit_logs": StructType([
+        StructField("_id", StringType(), True),
+        StructField("action", StringType(), True),
+        StructField("target_type", StringType(), True),
+        StructField("target_id", LongType(), True),
+        StructField("timestamp", StringType(), True),
+        StructField("details", StringType(), True)
+    ])
+}
 
 def fetch_schema_from_registry(subject_name):
     import urllib.request
