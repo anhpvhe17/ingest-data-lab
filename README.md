@@ -141,3 +141,54 @@ Hệ thống chạy trên Docker với 11 dịch vụ liên kết chặt chẽ:
 
 ---
 
+## 🚀 Hướng dẫn Vận hành Hệ thống từ A - Z
+
+### 1. Chuẩn bị Môi trường
+Tạo môi trường ảo Python trên máy host và cài đặt các thư viện cần thiết:
+```bash
+python -m venv .venv
+.venv\Scripts\activate      # Trên Windows
+source .venv/bin/activate   # Trên macOS/Linux
+pip install -r requirements.txt
+```
+
+### 2. Khởi chạy Hạ tầng Docker Stack
+```bash
+docker compose -f infrastructure/docker-compose.yml up -d --build
+```
+*Đợi khoảng 30-45 giây để Kafka Connect, Schema Registry, MinIO, ClickHouse và Airflow khởi động hoàn chỉnh.*
+
+### 3. Tạo Schema & Nạp dữ liệu Lịch sử ban đầu
+Đặt các tệp `users.csv`, `cards.csv`, `transactions.csv` vào thư mục `data/` và khởi chạy quy trình nạp:
+```bash
+# Khởi tạo bảng và collection trống
+python init_db.py
+
+# Nạp dữ liệu ban đầu
+python scripts/import_users.py
+python scripts/import_cards.py
+python scripts/import_transactions.py
+```
+
+### 4. Đăng ký CDC & S3 Sink Connectors
+Đăng ký các Kafka Connectors để bắt đầu truyền dữ liệu tự động xuống MinIO dưới dạng file nén Parquet:
+```bash
+python scripts/register_connectors.py
+```
+*Bạn có thể truy cập http://localhost:9001 (minio_admin/minio_password) để kiểm tra các file Parquet thô bắt đầu xuất hiện trong bucket `banking-lakehouse/topics/`.*
+
+### 5. Khởi tạo Bảng ClickHouse
+Tạo các database `raw`, `analytics` và các bảng ngoài kết nối đến Delta Lake trên ClickHouse:
+```bash
+python scripts/init_clickhouse.py
+```
+
+### 6. Quản lý trên Airflow Webserver
+Truy cập **[http://localhost:8080](http://localhost:8080)** (Tài khoản: `admin` / Mật khẩu: `admin`):
+* Bật (Unpause) DAG **`live_data_generator_dag`** để bắt đầu sinh giao dịch live ngẫu nhiên vào hệ thống mỗi 5 phút.
+* Bật (Unpause) DAG **`lakehouse_batch_ingestion`** để chạy thử luồng Batch Ingestion trích xuất từ DB nguồn lên MinIO phân vùng theo load_date.
+* Bật (Unpause) DAG **`lakehouse_spark_orchestration`** để chạy các PySpark batch jobs biến đổi dữ liệu định kỳ.
+* Bật (Unpause) DAG **`delta_lake_maintenance`** để tự động chạy tối ưu hóa Delta Lake hàng ngày.
+
+---
+
