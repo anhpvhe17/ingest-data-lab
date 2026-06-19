@@ -61,6 +61,38 @@ def write_to_delta(df, batch_id, table_name):
     except Exception as e:
         print(f"Error merging batch to Delta Lake for {table_name}: {e}")
 
+# --- Hàm helper chuyển đổi Spark StructType thành Avro schema JSON string ---
+def type_to_avro_type(dataType):
+    if isinstance(dataType, StringType):
+        return ["null", "string"]
+    elif isinstance(dataType, LongType):
+        return ["null", "long"]
+    elif isinstance(dataType, IntegerType):
+        return ["null", "int"]
+    elif isinstance(dataType, DoubleType):
+        return ["null", "double"]
+    elif isinstance(dataType, TimestampType):
+        return ["null", {"type": "long", "logicalType": "timestamp-micros"}]
+    elif isinstance(dataType, BooleanType):
+        return ["null", "boolean"]
+    else:
+        return ["null", "string"]
+
+def struct_to_avro_schema(struct, name):
+    fields = []
+    for field in struct.fields:
+        fields.append({
+            "name": field.name,
+            "type": type_to_avro_type(field.dataType),
+            "default": None
+        })
+    schema = {
+        "type": "record",
+        "name": name,
+        "namespace": "avro",
+        "fields": fields
+    }
+    return json.dumps(schema)
 
 # --- Định nghĩa Schema tĩnh cho việc đọc Stream ---
 SCHEMAS = {
@@ -237,3 +269,24 @@ def start_stream(spark, topic_name, table_name):
         
     return query
 
+def main():
+    spark = create_spark_session()
+    queries = []
+    
+    # 1. Khởi chạy các stream từ PostgreSQL
+    queries.append(start_stream(spark, "postgres.public.customers", "silver_postgres_customers"))
+    queries.append(start_stream(spark, "postgres.public.cards", "silver_postgres_cards"))
+    queries.append(start_stream(spark, "postgres.public.transactions", "silver_postgres_transactions"))
+    
+    # 2. Khởi chạy các stream từ MongoDB
+    queries.append(start_stream(spark, "mongo.banking_events.login_events", "silver_mongo_login_events"))
+    queries.append(start_stream(spark, "mongo.banking_events.device_events", "silver_mongo_device_events"))
+    queries.append(start_stream(spark, "mongo.banking_events.fraud_events", "silver_mongo_fraud_events"))
+    queries.append(start_stream(spark, "mongo.banking_events.notification_logs", "silver_mongo_notification_logs"))
+    queries.append(start_stream(spark, "mongo.banking_events.audit_logs", "silver_mongo_audit_logs"))
+    
+    print("All Kafka Structured Streaming queries have started. Awaiting termination...")
+    spark.streams.awaitAnyTermination()
+
+if __name__ == "__main__":
+    main()
