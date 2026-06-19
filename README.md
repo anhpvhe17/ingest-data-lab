@@ -192,3 +192,22 @@ Truy cập **[http://localhost:8080](http://localhost:8080)** (Tài khoản: `ad
 
 ---
 
+## 📊 Phân tích Dữ liệu Gold Layer trên ClickHouse
+
+Để truy cập giao diện viết SQL trực quan của ClickHouse, vào trình duyệt: **[http://localhost:8123/play](http://localhost:8123/play)** (User: `default` / Password: `admin`).
+
+Một số câu hỏi phân tích ví dụ:
+* **Xem thông tin chi tiết các giao dịch gian lận kèm trạng thái gửi SMS/Email cảnh báo:**
+  ```sql
+  SELECT customer_name, card_brand, amount, merchant_name, risk_score, alert_type, alert_status 
+  FROM analytics.gold_fraud_analysis 
+  WHERE is_fraud = 'Yes' 
+  LIMIT 10;
+  ```
+* **Tổng hợp hành vi người dùng (Top 5 khách hàng chi tiêu nhiều nhất):**
+  ```sql
+  SELECT customer_name, total_transactions, total_amount_spent, average_transaction_amount
+  FROM analytics.gold_user_behavior_summary
+  ORDER BY total_amount_spent DESC
+  LIMIT 5;
+  ```
