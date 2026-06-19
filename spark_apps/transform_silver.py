@@ -196,13 +196,70 @@ MONGO_SCHEMAS = {
     ]
 }
 
+def transform_mongo_events(spark, topic_name, table_name, execution_date=None):
+    print(f"Transforming Mongo Events for {topic_name}...")
+    path = get_input_path("mongodb", topic_name, execution_date)
+    try:
+        df = spark.read.parquet(path)
+    except Exception as e:
+        if "PATH_NOT_FOUND" in str(e) or "Path does not exist" in str(e):
+            print(f"No raw data found on S3 for {topic_name} yet. Skipping.")
+            return
+        else:
+            raise e
+            
+    from pyspark.sql.functions import lit
+    
+    # Khử trùng lặp theo khóa chính _id để tránh lỗi Delta merge khi nguồn có trùng lặp
+    order_col = None
+    for possible_col in ["timestamp", "reported_at", "transaction_date"]:
+        if possible_col in df.columns:
+            order_col = possible_col
+            break
+            
+    if order_col:
+        window_spec = Window.partitionBy("_id").orderBy(col(order_col).desc())
+        df_dedup = df.withColumn("row_num", row_number().over(window_spec)) \
+                     .filter(col("row_num") == 1) \
+                     .drop("row_num")
+    else:
+        df_dedup = df.dropDuplicates(["_id"])
+
+    # Đồng bộ hóa schema với ClickHouse
+    schema_cols = MONGO_SCHEMAS[topic_name]
+    for col_name, col_type in schema_cols:
+        if col_name not in df_dedup.columns:
+            df_dedup = df_dedup.withColumn(col_name, lit(None).cast(col_type))
+        else:
+            df_dedup = df_dedup.withColumn(col_name, col(col_name).cast(col_type))
+            
+    # Lựa chọn đúng thứ tự các cột
+    df_cleaned = df_dedup.select([col_name for col_name, _ in schema_cols])
+    
+    write_to_delta(df_cleaned, table_name)
 
 def main():
+    import argparse
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--execution-date", help="Execution date in YYYY-MM-DD format", default=None)
+    args, unknown = parser.parse_known_args()
+    
+    execution_date = args.execution_date
+    print(f"Running transformation with execution date: {execution_date}")
+
     spark = create_spark_session()
     try:
-        transform_postgres_customers(spark)
-        transform_postgres_cards(spark)
-        transform_postgres_transactions(spark)
+        transform_postgres_customers(spark, execution_date)
+        transform_postgres_cards(spark, execution_date)
+        transform_postgres_transactions(spark, execution_date)
+        
+        transform_mongo_events(spark, "login_events", "silver_mongo_login_events", execution_date)
+        transform_mongo_events(spark, "device_events", "silver_mongo_device_events", execution_date)
+        transform_mongo_events(spark, "fraud_events", "silver_mongo_fraud_events", execution_date)
+        transform_mongo_events(spark, "notification_logs", "silver_mongo_notification_logs", execution_date)
+        transform_mongo_events(spark, "audit_logs", "silver_mongo_audit_logs", execution_date)
+        
+        print("Silver Transformation successfully completed!")
     finally:
         spark.stop()
 
